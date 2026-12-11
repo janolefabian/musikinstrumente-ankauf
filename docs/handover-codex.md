@@ -2,6 +2,18 @@
 
 # Musikinstrument-Ankauf – Projektübergabe
 
+## Vorrangige Produktentscheidung vom 11.12.2026
+
+Die folgenden aktuellen Regeln ersetzen widersprechende historische Angaben unten:
+
+- Neue Anfragen benötigen mindestens ein Foto, auch über frühere Kurzanfrage-Einstiege. Die alte API nimmt keine neuen fotolosen Kurzanfragen mehr an; bestehende Anfragen und Fortsetzungen bleiben erhalten.
+- Fokus: alle Kontrabässe, ausgewählte Geige/Bratsche/Cello und Streichbögen. Gitarren, E-Bässe, Ukulelen und Synthesizer/Keyboards werden derzeit nicht angekauft.
+- Explizite Gitarrenauswahl wird ohne KI-Aufruf beendet. Der erste Foto-Check kann eindeutig ausgeschlossene Gattungen vor dem Kontaktformular aussortieren. Es entsteht dabei weder Lead noch E-Mail; das Prüfbild wird nicht in R2 gespeichert.
+- Keine Ablehnung wegen KI-Wertscore, Herstellerunkenntnis, Alter oder schlechtem Zustand. Unsicherheit, sichtbare/mögliche Streichinstrumente oder Bögen sowie gemischte Nachlässe bleiben offen. Falsche Bild-Einordnung kann ausdrücklich korrigiert werden.
+- Fotoprüfung: 10 Sekunden serverseitig, 12 Sekunden im Browser. Bei Ausfall bleibt eine Anfrage MIT Foto möglich. Keine doppelte Warnbestätigung. Vor Kontakt-Speicherung heißt es „ausgewählt“, nicht „gespeichert“.
+- Foto-Auswahl steht vor Erklärungen; große wiederholte Einstiegsüberschrift wird kompakt. Keine neue „Kontakt ohne Foto“-Alternative ergänzen.
+- Diagnosezähler und bewusste Aussortierung sind im Analysebereich getrennt; keine Bildinhalte, Dateinamen oder Kontaktdaten in der Statistik. Daten vor Veröffentlichung enthalten diese neuen Ereignisse nicht.
+
 Stand: 12. August 2026
 
 Dieses Dokument ist die zentrale Übergabe für Coding-Agenten, die `musikinstrument-ankauf.de` weiterentwickeln.

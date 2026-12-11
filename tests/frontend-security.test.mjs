@@ -115,7 +115,7 @@ test("the first and last relevant photo can reach AI while accessories remain lo
   assert.doesNotMatch(handleSource, /state\.photoIndex\s*===\s*flow\(\)\.length\s*-\s*1/);
   assert.match(
     handleSource,
-    /Zusatzfoto gespeichert\. Es wurde ohne automatische Inhaltsprüfung übernommen\./,
+    /Zusatzfoto ausgewählt\. Es wurde ohne automatische Inhaltsprüfung übernommen\./,
   );
 });
 

@@ -3,15 +3,15 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import LeadWizard from '../components/LeadWizard.astro';
 ---
 <BaseLayout title="Musikinstrument verkaufen – Anfrage mit Fotos" description="Musikinstrument oder Bogen unkompliziert verkaufen: wenige Angaben, geführte Fotos und eine persönliche Prüfung Ihrer Anfrage.">
-  <section class="wizard-intro">
+  <section class="wizard-intro" data-wizard-intro>
     <p class="eyebrow">Anfrage starten</p>
     <h1>Was möchten Sie anbieten?</h1>
-    <p>Die nächsten Schritte passen sich an Ihr Instrument an. Wenn Sie etwas nicht wissen, können Sie es einfach überspringen.</p>
+    <p>Unser Schwerpunkt: Kontrabässe, ausgewählte Streichinstrumente und Bögen. Ein Foto ist für die Anfrage erforderlich. Hersteller und Baujahr dürfen unbekannt bleiben.</p>
   </section>
   <LeadWizard />
   <section class="wizard-information" aria-labelledby="instrument-info-title">
     <p class="eyebrow">Musikinstrument verkaufen</p>
-    <h2 id="instrument-info-title">Einige gute Fotos reichen für den ersten Schritt.</h2>
+    <h2 id="instrument-info-title">Ein Foto reicht für den ersten Schritt.</h2>
     <p class="section-lead">Sie müssen Hersteller, Alter oder Wert nicht selbst kennen. Wählen Sie die passendste Kategorie – oder einfach „Ich weiß es nicht“. Die Anfrage wird nach dem ersten brauchbaren Foto und Ihren Kontaktdaten zwischengespeichert.</p>
 
     <div class="instrument-topic-grid">
@@ -23,8 +23,8 @@ import LeadWizard from '../components/LeadWizard.astro';
     </div>
 
     <aside class="content-note">
-      <strong>Keine Anfrage wird allein automatisch entschieden.</strong>
-      <p>Die digitale Führung hilft vor allem dabei, aussagekräftige Fotos zu erhalten. Die eingereichten Informationen werden anschließend persönlich angesehen.</p>
+      <strong>Welche Instrumente kommen infrage?</strong>
+      <p>Kontrabässe stehen im Mittelpunkt; ausgewählte Geigen, Bratschen, Celli und Streichbögen kommen ebenfalls infrage. Gitarren, E-Bässe, Ukulelen und elektronische Tasteninstrumente kaufen wir zurzeit nicht an. Eine automatische Einordnung kann auf nicht angekaufte Instrumentenarten hinweisen. Unsichere Fälle und gemischte Nachlässe bleiben für die persönliche Prüfung offen. Es erfolgt keine automatische Wertschätzung.</p>
     </aside>
 
     <section class="faq-section" aria-labelledby="instrument-faq">

@@ -103,8 +103,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       die Art der Seite, eine grobe Geräteklasse, das Land sowie der grobe
       Zugriffsweg (zum Beispiel Google, direkter Aufruf oder eine andere
       Website). Im Anfrageformular werden zusätzlich die erreichte Stufe, die
-      gewählte Instrumentenart und technische Hindernisse als zusammengefasste
-      Zähler erfasst. Suchbegriffe, vollständige externe Referrer-URLs und
+      gewählte Instrumentenart, die Nutzung der Fotoauswahl, technische Hindernisse,
+      grobe Wartezeitbereiche und Hinweise auf nicht angekaufte Kategorien als zusammengefasste
+      Zähler erfasst. Bildinhalte und Dateinamen werden dabei nicht gespeichert. Suchbegriffe, vollständige externe Referrer-URLs und
       URL-Abfrageparameter werden nicht übernommen.
     </p>
 
@@ -129,11 +130,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     <h2>6. Ankaufsanfrage</h2>
     <p>
-      Bei einer Kurzanfrage ohne Foto genügen eine kurze Beschreibung und eine
-      E-Mail-Adresse oder Telefonnummer. Der Name ist freiwillig. Diese erste
-      Kontaktanfrage wird ohne KI-Analyse gespeichert; Fotos können anschließend
-      freiwillig ergänzt werden. Dabei kann die in Abschnitt 8 beschriebene
-      interne Analyse zum Einsatz kommen.
+      Für neue Ankaufsanfragen sind mindestens ein Foto und eine E-Mail-Adresse
+      erforderlich. Name, Telefonnummer, Ort und weitere Angaben sind freiwillig.
+      Der frühere Weg einer Kurzanfrage ohne Foto wird nicht mehr angeboten.
+      Bereits gespeicherte Kurzanfragen bleiben davon unberührt.
     </p>
     <p>
       Für das freiwillige Nachreichen von Fotos wird ein auf diese Anfrage
@@ -142,7 +142,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       Browser gespeichert. Die Anfrage selbst liegt unabhängig davon auf dem Server.
     </p>
     <p>
-      Öffnungen der Kurzanfrage werden mit den in Abschnitt 5 beschriebenen
+      Frühere Öffnungen der Kurzanfrage wurden mit den in Abschnitt 5 beschriebenen
       Prüfwerten separat nach Einstiegsseite gezählt. Tatsächlich gespeicherte
       Kurzanfragen zählen wir zusätzlich als zusammengefasste Tageswerte ohne
       Besucherkennung oder Anfrageinhalte. Diese Zähler bleiben bei einer
@@ -217,9 +217,13 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     <p>
       <strong>
-        Es erfolgt keine ausschließlich automatisierte Entscheidung über einen
-        Ankauf oder eine Ablehnung. Die eingereichten Anfragen werden zusätzlich
-        persönlich geprüft.
+        Vor dem Kontaktformular kann eine automatische Einordnung auf eindeutig
+        nicht angekaufte Instrumentenarten hinweisen und den Anfrageweg beenden.
+        Dabei wird keine Ankaufsanfrage angelegt. Eine mögliche Verwechslung kann
+        im Formular korrigiert werden. Unsichere Fälle und gemischte Nachlässe
+        bleiben für eine persönliche Prüfung offen. Eine automatische
+        Wertbestimmung oder Echtheitsprüfung findet nicht statt. Über den Ankauf
+        eingereichter Instrumente wird persönlich entschieden.
       </strong>
     </p>
 

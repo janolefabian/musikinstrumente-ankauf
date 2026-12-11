@@ -19,7 +19,7 @@
       "Geige / Bratsche / Cello",
       "Einzelinstrumente jeder Herkunft und Bauart",
     ],
-    ["guitar", "Gitarre", "Akustische Gitarren, E-Gitarren und Zubehör"],
+    ["guitar", "Gitarre / Ukulele / E-Bass", "Zurzeit kein Ankauf"],
     [
       "estate",
       "Mehrere Instrumente / Nachlass",
@@ -254,6 +254,7 @@
     return "desktop";
   }
   function trackFunnel(event, instrumentType = state.type) {
+    if (navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true) return;
     if (!apiBase || trackedFunnelEvents.has(event)) return;
     trackedFunnelEvents.add(event);
     const type = VALID_TYPES.has(instrumentType)
@@ -275,12 +276,12 @@
   }
 
   function isAIType(type) {
-    return ["double_bass", "bow", "strings", "estate", "unknown"].includes(
+    return ["double_bass", "bow", "strings", "estate", "unknown", "other"].includes(
       type,
     );
   }
   function flow() {
-    return FLOWS[state.classifiedType || state.type] || [];
+    return FLOWS[state.classifiedType || state.type] || FLOWS.unknown;
   }
   function isInitialGuidedRequest() {
     return isAIType(state.type) && !state.leadSaved && state.photos.length > 0;
@@ -461,9 +462,53 @@
     state.classifiedType = null;
     state.photoIndex = 0;
     state.photos = [];
+    state.rejectedPhoto = null;
     trackFunnel("type_selected", type);
-    if (isAIType(type)) push("photos");
-    else push("simple");
+    state.rejectedType = null;
+    if (type === "guitar") {
+      state.rejectedType = "guitar";
+      trackFunnel("intake_declined_selected");
+      push("not-buying");
+    } else push("photos");
+  }
+
+  function notBuyingScreen() {
+    setProgress(18, "Hinweis zum aktuellen Ankauf");
+    back.hidden = true;
+    const messages = {
+      guitar: "Gitarren, E-Bässe und Ukulelen kaufen wir zurzeit nicht an.",
+      ukulele: "Ukulelen kaufen wir zurzeit nicht an.",
+      synthesizer: "Für Synthesizer und Keyboards haben wir zurzeit keinen Bedarf.",
+      other: "Für diese Art von Instrument haben wir zurzeit keinen Bedarf.",
+    };
+    renderStage('<h2 class="wizard-title">Vielen Dank für Ihr Interesse.</h2><p class="wizard-copy" data-intake-message></p><p>Unser Schwerpunkt liegt auf Kontrabässen. Ausgewählte Geigen, Bratschen, Celli und Streichbögen kommen ebenfalls infrage. Das ist keine Aussage über den Wert Ihres Instruments.</p><p>Es wurde keine Ankaufsanfrage angelegt.</p><button class="ghost-button" type="button" data-correct-category>Andere Kategorie wählen</button><div data-intake-correction></div><p><a href="/">Zur Startseite</a></p>');
+    stage.querySelector("[data-intake-message]").textContent = messages[state.rejectedType] || messages.other;
+    stage.querySelector("[data-correct-category]").onclick = () => {
+      state.photos = [];
+      state.history = [];
+      state.step = "type";
+      shouldFocusStage = true;
+      render();
+    };
+    // A visual category error must not discard a valuable, unfamiliar instrument.
+    // Correction is explicit, never a generic "continue anyway" for exclusions.
+    if (state.rejectedPhoto) {
+      const box = stage.querySelector("[data-intake-correction]");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "help-button";
+      button.textContent = "Verwechslung? Es ist ein Streichinstrument, Bogen oder gemischter Nachlass";
+      button.onclick = () => {
+        trackFunnel("intake_correction");
+        state.type = "unknown";
+        state.classifiedType = null;
+        state.photos = [state.rejectedPhoto];
+        state.rejectedPhoto = null;
+        trackFunnel("first_photo_added");
+        push("contact");
+      };
+      box.appendChild(button);
+    }
   }
 
   function typeScreen() {
@@ -491,6 +536,7 @@
   }
 
   function photoScreen() {
+    if (!state.leadSaved) trackFunnel("photo_step_viewed");
     const items = flow();
     const item = items[state.photoIndex];
     if (!item) {
@@ -505,14 +551,14 @@
       pct,
       state.leadSaved
         ? `Zusatzfoto ${state.photoIndex + 1} von ${items.length}`
-        : "Erstes Foto auswählen",
+        : "1. Foto · 2. Kontakt · danach freiwillige Ergänzungen",
     );
-    back.hidden = false;
+    back.hidden = state.history.length === 0;
     const maxPhotos = 5;
     const accessoryCount = state.photos.filter((p) => p.kind === "accessories").length;
     const remaining = Math.max(0, maxPhotos - accessoryCount);
     const allowMultiple = item[0] === "accessories" && remaining > 1;
-    const dots = items
+    const dots = (state.leadSaved ? items : [])
       .map(
         (_, idx) =>
           `<span class="photo-dot${idx === state.photoIndex ? " active" : ""}" aria-hidden="true"></span>`,
@@ -525,18 +571,15 @@
     const savedNotice = state.leadSaved
       ? '<div class="saved-inline" role="status"><span aria-hidden="true">✓</span><strong>Zwischengespeichert – Ihre Anfrage geht nicht verloren.</strong></div>'
       : "";
-    const saveNote = !state.leadSaved
-      ? `<div class="save-note"><strong>Ein Foto reicht für den Anfang.</strong><span>Danach können Sie Ihre Anfrage bereits speichern. Weitere Fotos sind freiwillig.</span></div>`
-      : "";
     const skipAction = state.leadSaved
       ? `<button type="button" class="ghost-button" data-skip>Diesen Schritt überspringen</button>`
       : "";
     const photoCheckNotice =
       item[0] !== "accessories" && isAIType(state.type)
-        ? `<p class="photo-check-note">Das Foto wird automatisch auf Erkennbarkeit geprüft. Dafür wird eine verkleinerte Kopie an OpenAI übermittelt. <a href="/datenschutz/" target="_blank" rel="noopener">Datenschutz</a></p>`
+        ? `<p class="photo-check-note">Das Foto wird automatisch auf Erkennbarkeit geprüft${!state.leadSaved ? " und die Instrumentenart eingeordnet" : ""}. Dafür wird eine verkleinerte Kopie an OpenAI übermittelt. <a href="/datenschutz/" target="_blank" rel="noopener">Datenschutz</a></p>`
         : "";
     renderStage(
-      `<div class="photo-step">${savedNotice}<div class="photo-step-header"><p class="eyebrow">${state.leadSaved ? "Ergänzendes Foto" : "Erstes Foto"} ${state.leadSaved ? `${state.photoIndex + 1} von ${items.length}` : ""}</p><div class="photo-progress-dots">${dots}</div></div><h2 class="wizard-title">${item[1]}</h2><p class="wizard-copy">${item[2]}</p>${saveNote}<div class="photo-step-grid"><div class="photo-instructions">${helpMarkup(item)}<div class="photo-frame"><input type="file" accept="image/*" capture="environment" data-camera-file hidden><input type="file" accept="image/*" ${allowMultiple ? "multiple" : ""} data-library-file hidden><div data-preview><p>Noch kein Foto aufgenommen.</p></div>${photoCheckNotice}<div class="photo-actions"><button type="button" class="photo-button" data-camera>Foto aufnehmen</button><button type="button" class="ghost-button" data-library>Aus Mediathek wählen</button>${skipAction}</div><div data-quality role="status" aria-live="polite"></div></div></div></div>${early}</div>`,
+      `<div class="photo-step">${savedNotice}<div class="photo-step-header"><p class="eyebrow">${state.leadSaved ? `Ergänzendes Foto ${state.photoIndex + 1} von ${items.length}` : "Erstes Foto"}</p><div class="photo-progress-dots">${dots}</div></div><h2 class="wizard-title">${state.leadSaved ? item[1] : "Ein Foto für den ersten Eindruck"}</h2><p class="wizard-copy">${state.leadSaved ? item[2] : "Ein vorhandenes Handyfoto genügt. Zeigen Sie das Instrument oder den Bogen möglichst im Ganzen. Hersteller und Baujahr müssen Sie nicht kennen."}</p><div class="photo-frame"><input type="file" accept="image/*" capture="environment" data-camera-file hidden><input type="file" accept="image/*" ${allowMultiple ? "multiple" : ""} data-library-file hidden><div class="photo-actions"><button type="button" class="photo-button" data-library>Foto auswählen</button><button type="button" class="ghost-button" data-camera>Foto aufnehmen</button>${skipAction}</div><div data-preview></div><div data-quality role="status" aria-live="polite"></div></div>${!state.leadSaved ? '<p class="photo-note">Ein Foto ist erforderlich. Weitere Ansichten sind nach dem Zwischenspeichern freiwillig.</p>' : ""}${photoCheckNotice}${helpMarkup(item)}${early}</div>`,
     );
     const help = stage.querySelector("[data-help]");
     if (help) {
@@ -593,11 +636,16 @@
     };
     renderAccessoryPreview();
     cameraButton.onclick = () => {
+      if (!state.leadSaved) trackFunnel("photo_picker_camera");
       cameraFile.click();
     };
     libraryButton.onclick = () => {
+      if (!state.leadSaved) trackFunnel("photo_picker_library");
       libraryFile.click();
     };
+    for (const input of [cameraFile, libraryFile]) input.addEventListener("cancel", () => {
+      if (!state.leadSaved) trackFunnel("photo_picker_cancelled");
+    });
     const earlyButton = stage.querySelector("[data-early]");
     if (earlyButton)
       earlyButton.onclick = () => {
@@ -618,6 +666,7 @@
     const fileHandler = async (files) => {
       const selectedFiles = Array.from(files || []);
       if (!selectedFiles.length) return;
+      if (!state.leadSaved) trackFunnel("photo_file_selected");
 
       const maxPhotos = 5;
       const accessoryCount = state.photos.filter((p) => p.kind === "accessories").length;
@@ -642,10 +691,12 @@
 
       for (const selected of toProcess) {
         if (!selected.type.startsWith("image/")) {
+          trackFunnel("photo_file_invalid");
           showQuality(quality, "retry", "Bitte wählen Sie eine Bilddatei aus.");
           return;
         }
         if (selected.size > 20 * 1024 * 1024) {
+          trackFunnel("photo_file_too_large");
           showQuality(
             quality,
             "retry",
@@ -664,7 +715,7 @@
           if (!accepted) break;
         }
       } finally {
-        if (quality.isConnected) setPhotoControlsBusy(false);
+        setPhotoControlsBusy(false);
       }
     };
 
@@ -678,10 +729,27 @@
     };
   }
 
+  async function decodeImage(file) {
+    try { return await createImageBitmap(file); }
+    catch (_) {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      try {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => { img.src = ""; reject(new Error("decode_timeout")); }, 8000);
+          img.onload = () => { clearTimeout(timer); resolve(); };
+          img.onerror = () => { clearTimeout(timer); reject(new Error("decode")); };
+          img.src = url;
+        });
+        return { width: img.naturalWidth, height: img.naturalHeight, source: img };
+      } finally { URL.revokeObjectURL(url); }
+    }
+  }
+
   async function imageToJpeg(file, max, quality) {
     let bitmap;
     try {
-      bitmap = await createImageBitmap(file);
+      bitmap = await decodeImage(file);
       if (!bitmap.width || !bitmap.height) throw new Error("decode");
       const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement("canvas");
@@ -689,7 +757,7 @@
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("canvas");
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap.source || bitmap, 0, 0, canvas.width, canvas.height);
       return await new Promise((resolve, reject) => {
         canvas.toBlob(
           (blob) => (blob ? resolve(blob) : reject(new Error("encode"))),
@@ -703,7 +771,7 @@
   }
 
   async function imageDimensions(file) {
-    const bitmap = await createImageBitmap(file);
+    const bitmap = await decodeImage(file);
     try {
       if (!bitmap.width || !bitmap.height) throw new Error("decode");
       return { width: bitmap.width, height: bitmap.height };
@@ -720,14 +788,14 @@
     return imageToJpeg(file, max, 0.88);
   }
   async function localQuality(blob) {
-    const bitmap = await createImageBitmap(blob);
+    const bitmap = await decodeImage(blob);
     try {
       const canvas = document.createElement("canvas");
       canvas.width = 64;
       canvas.height = 64;
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
       if (!ctx) throw new Error("canvas");
-      ctx.drawImage(bitmap, 0, 0, 64, 64);
+      ctx.drawImage(bitmap.source || bitmap, 0, 0, 64, 64);
       const d = ctx.getImageData(0, 0, 64, 64).data;
       let sum = 0,
         sum2 = 0;
@@ -762,17 +830,17 @@
     body.append("image", blob, "check.jpg");
     body.append("expected", item[1]);
     body.append("instruction", item[2]);
-    const mode =
-      state.type === "unknown" && state.photoIndex === 0
-        ? "identify"
-        : "quality";
+    const mode = !state.leadSaved && state.photoIndex === 0 ? "intake" : "quality";
     body.append("mode", mode);
-    const res = await fetch(`${apiBase}/api/photo-check`, {
-      method: "POST",
-      body,
-    });
-    if (res.status !== 200) throw new Error("quality_unavailable");
-    const result = await res.json();
+    body.append("instrument_type", state.type);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    let result;
+    try {
+      const res = await fetch(`${apiBase}/api/photo-check`, { method: "POST", body, signal: controller.signal });
+      result = await res.json();
+      if (res.status !== 200) throw new Error(result?.error === "photo_check_timeout" ? "photo_check_timeout" : "quality_unavailable");
+    } finally { clearTimeout(timeout); }
     const isPending = ["pending", "partial"].includes(
       result?.processing_status,
     );
@@ -790,13 +858,16 @@
       "viola",
       "cello",
       "guitar",
+      "ukulele",
+      "synthesizer",
+      "mixed",
       "other",
       "uncertain",
     ]);
     if (
       !hasValidShape ||
       isPending ||
-      (mode === "identify" && !detectedTypes.has(result.detected_type))
+      (mode === "intake" && (!detectedTypes.has(result.detected_type) || !["review", "not_buying"].includes(result.intake_decision)))
     ) {
       throw new Error("quality_invalid_response");
     }
@@ -816,41 +887,19 @@
     render();
   }
 
-  function requestPhotoDecision(quality, preview, message) {
-    trackFunnel("photo_warning_shown");
-    return new Promise((resolve) => {
-      showQuality(quality, "retry", message, [
-        {
-          label: "Foto trotzdem verwenden",
-          className: "continue-button",
-          onClick: () => {
-            trackFunnel("photo_warning_overridden");
-            resolve(true);
-          },
-        },
-        {
-          label: "Neues Foto wählen",
-          onClick: () => {
-            releaseObjectUrls();
-            clearElement(preview);
-            const empty = document.createElement("p");
-            empty.textContent = "Noch kein Foto aufgenommen.";
-            preview.appendChild(empty);
-            resolve(false);
-          },
-        },
-      ]);
-    });
-  }
-
-  function addAcceptedPhoto(selected, item, quality, message) {
+  function addAcceptedPhoto(selected, item, quality, message, warning = false) {
     if (state.photos.length === 0) trackFunnel("first_photo_added");
+    if (item[0] !== "accessories") state.photos = state.photos.filter(photo => photo.kind !== item[0]);
     state.photos.push({ file: selected, kind: item[0], label: item[1] });
-    showQuality(quality, "ok", message, [
+    if (warning) trackFunnel("photo_warning_shown");
+    showQuality(quality, warning ? "retry" : "ok", message, [
       {
-        label: "Weiter",
+        label: warning ? "Foto trotzdem verwenden und weiter" : state.leadSaved ? "Weiter" : "Weiter zu den Kontaktdaten",
         className: "continue-button",
-        onClick: advanceAfterAcceptedPhoto,
+        onClick: () => {
+          if (warning) trackFunnel("photo_warning_overridden");
+          advanceAfterAcceptedPhoto();
+        },
       },
     ]);
   }
@@ -867,7 +916,8 @@
       preview.appendChild(image);
     }
 
-    showQuality(quality, "checking", "Foto wird kurz geprüft …");
+    showQuality(quality, "checking", "Foto wird vorbereitet …");
+    if (item[0] !== "accessories") state.photos = state.photos.filter(photo => photo.kind !== item[0]);
     let dimensions;
     let small;
     let local;
@@ -876,62 +926,66 @@
       small = await imageForCheck(selected);
       local = await localQuality(small);
     } catch (_) {
+      trackFunnel("photo_decode_error");
       showQuality(
         quality,
         "retry",
-        "Dieses Bild konnte nicht gelesen werden. Bitte wählen Sie eine andere Fotoaufnahme.",
+        "Dieses Bild konnte nicht gelesen werden. Bitte wählen Sie ein JPG-, PNG- oder WebP-Foto. Auch ein Bildschirmfoto der Aufnahme ist möglich.",
       );
       return false;
     }
 
     const isSmallImage = Math.max(dimensions.width, dimensions.height) < 800;
-    let acceptedLocalWarning = false;
+    let warning = "";
     if (!local.ok || isSmallImage) {
-      const warning = !local.ok
+      warning = !local.ok
         ? local.message
         : "Dieses Bild ist recht klein. Eine größere Aufnahme wäre für die Prüfung hilfreicher.";
-      const accepted = await requestPhotoDecision(quality, preview, warning);
-      if (!accepted) return false;
-      acceptedLocalWarning = true;
     }
 
     const shouldUseAi = item[0] !== "accessories" && isAIType(state.type);
     if (!shouldUseAi) {
       const localMessage =
         item[0] === "accessories"
-          ? "Zusatzfoto gespeichert. Es wurde ohne automatische Inhaltsprüfung übernommen."
-          : acceptedLocalWarning
-            ? "Foto trotz des technischen Hinweises gespeichert. Der Bildinhalt wurde nicht automatisch geprüft."
-            : "Foto gespeichert. Die lokale technische Prüfung war unauffällig. Der Bildinhalt wurde nicht automatisch geprüft.";
-      addAcceptedPhoto(selected, item, quality, localMessage);
+          ? "Zusatzfoto ausgewählt. Es wurde ohne automatische Inhaltsprüfung übernommen."
+          : "Foto ausgewählt. Der Bildinhalt wurde nicht automatisch geprüft.";
+      addAcceptedPhoto(selected, item, quality, warning || localMessage, Boolean(warning));
       return true;
     }
 
     let result;
+    const checkStarted = performance.now();
+    if (!state.leadSaved) trackFunnel("photo_check_started");
+    showQuality(quality, "checking", "Foto wird kurz geprüft …");
     try {
       result = await aiCheck(small, item);
-    } catch (_) {
+    } catch (error) {
+      if (error.name === "AbortError" || error.message === "photo_check_timeout") trackFunnel("photo_check_timeout");
       trackFunnel("photo_check_unavailable");
       addAcceptedPhoto(
         selected,
         item,
         quality,
-        "Foto gespeichert. Die automatische Prüfung ist gerade nicht erreichbar – Sie können trotzdem fortfahren.",
+        "Foto ausgewählt. Die automatische Prüfung ist gerade nicht erreichbar – mit diesem Foto können Sie trotzdem fortfahren.",
       );
       return true;
+    } finally {
+      if (!state.leadSaved) {
+        const elapsed = performance.now() - checkStarted;
+        trackFunnel(elapsed < 5000 ? "photo_check_under_5s" : elapsed < 12000 ? "photo_check_5_to_12s" : "photo_check_over_12s");
+      }
     }
 
-    const acceptedAfterWarning = result.ok === false;
-    if (acceptedAfterWarning) {
-      const serverMessage =
-        typeof result?.message === "string" && result.message.trim()
-          ? result.message.trim().slice(0, 400)
-          : "Die Aufnahme könnte besser sein.";
-      const accepted = await requestPhotoDecision(quality, preview, serverMessage);
-      if (!accepted) return false;
+    if (!state.leadSaved && result.intake_decision === "not_buying") {
+      state.rejectedPhoto = { file: selected, kind: item[0], label: item[1] };
+      state.rejectedType = result.detected_type;
+      trackFunnel("intake_declined_photo");
+      push("not-buying");
+      return false;
     }
+    if (result.ok === false) warning = result.message;
 
-    if (result?.detected_type && state.type === "unknown") {
+    if (result?.detected_type && ["unknown", "other"].includes(state.type)) {
       const mapped =
         {
           double_bass: "double_bass",
@@ -939,56 +993,12 @@
           violin: "strings",
           viola: "strings",
           cello: "strings",
-          guitar: "guitar",
-          other: "other",
+          mixed: "estate",
         }[result.detected_type] || null;
       state.classifiedType = mapped;
     }
-    const successMessage = acceptedAfterWarning
-      ? "Foto wurde trotz des Hinweises gespeichert."
-      : result.message;
-    addAcceptedPhoto(selected, item, quality, successMessage);
+    addAcceptedPhoto(selected, item, quality, warning || "Foto ausgewählt. " + result.message, Boolean(warning));
     return true;
-  }
-
-  function simpleScreen() {
-    setProgress(35, "Fotos und Angaben");
-    back.hidden = false;
-    renderStage(
-      '<h2 class="wizard-title">Fotos und kurze Angaben</h2><p class="wizard-copy">Laden Sie einfach ein oder mehrere aussagekräftige Bilder hoch.</p><form data-simple-form><div class="field"><label for="simple-photos">Fotos <span class="optional">optional</span></label><input id="simple-photos" name="photos" type="file" accept="image/*" multiple data-simple-photos></div><div class="field"><label for="simple-maker">Hersteller / Marke <span class="optional">optional</span></label><input id="simple-maker" name="maker" maxlength="160" autocomplete="off" data-maker></div><div class="field"><label for="simple-story">Was wissen Sie über das Instrument? <span class="optional">optional</span></label><textarea id="simple-story" name="story" maxlength="3000" data-story placeholder="Zum Beispiel Alter, Herkunft, Nachlass, Modell oder Zustand."></textarea></div><button type="submit" class="continue-button">Weiter</button><div data-simple-status role="status" aria-live="polite"></div></form>',
-    );
-    const form = stage.querySelector("[data-simple-form]");
-    const maker = stage.querySelector("[data-maker]");
-    const story = stage.querySelector("[data-story]");
-    maker.value = state.data.maker || "";
-    story.value = state.data.story || "";
-    form.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const fs = stage.querySelector("[data-simple-photos]").files;
-      const files = [...fs].slice(0, 8);
-      const invalidFile = files.find(
-        (file) => !file.type.startsWith("image/") || file.size > 20 * 1024 * 1024,
-      );
-      if (invalidFile || fs.length > 8) {
-        showQuality(
-          stage.querySelector("[data-simple-status]"),
-          "retry",
-          fs.length > 8
-            ? "Bitte wählen Sie höchstens 8 Fotos aus."
-            : "Bitte wählen Sie Bilddateien mit höchstens 20 MB pro Foto aus.",
-        );
-        return;
-      }
-      state.photos = files.map((file, i) => ({
-        file,
-        kind: `photo_${i + 1}`,
-        label: "Foto",
-      }));
-      if (files.length) trackFunnel("first_photo_added");
-      state.data.maker = maker.value.trim();
-      state.data.story = story.value.trim();
-      push("contact");
-    });
   }
 
   function detailsScreen() {
@@ -1025,6 +1035,7 @@
   }
 
   function contactScreen() {
+    if (!state.photos.length && !state.leadSaved) { state.step = "photos"; return render(); }
     trackFunnel("contact_reached");
     const initialGuided = isInitialGuidedRequest();
     setProgress(initialGuided ? 44 : 88, "Kontaktdaten und Zustimmung");
@@ -1089,6 +1100,7 @@
     if (state.continuationToken)
       state.step = state.photoIndex < flow().length ? "photos" : "details";
     else state.step = "saved";
+    if (state.step === "photos") trackFunnel("additional_photos_started");
     shouldFocusStage = true;
     persistContinuation();
     render();
@@ -1098,6 +1110,7 @@
     event.preventDefault();
     const form = event.currentTarget;
     if (state.isSubmitting) return;
+    if (!state.photos.length) return;
     if (!form.checkValidity()) {
       form.reportValidity();
       return;
@@ -1333,10 +1346,13 @@
     }
   }
   function render() {
+    const intro = document.querySelector("[data-wizard-intro]");
+    if (intro) intro.classList.toggle("wizard-intro-compact", state.step !== "type");
+    root.dataset.step = state.step;
     back.hidden = state.history.length === 0;
     if (state.step === "type") return typeScreen();
+    if (state.step === "not-buying") return notBuyingScreen();
     if (state.step === "photos") return photoScreen();
-    if (state.step === "simple") return simpleScreen();
     if (state.step === "details") return detailsScreen();
     if (state.step === "contact") return contactScreen();
     if (state.step === "saved") return savedScreen();
@@ -1344,7 +1360,11 @@
   }
   const restored = restoreContinuation();
   if (!restored && state.type) {
-    state.step = isAIType(state.type) ? "photos" : "simple";
+    state.step = state.type === "guitar" ? "not-buying" : "photos";
+    if (state.type === "guitar") {
+      state.rejectedType = "guitar";
+      trackFunnel("intake_declined_selected");
+    }
     state.history = [{ step: "type", photoIndex: 0 }];
   }
   if (restored) trackFunnel("additional_photos_started");

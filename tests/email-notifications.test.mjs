@@ -174,13 +174,14 @@ test("Make callbacks use a separate secret, not the review token, and reject mal
   } finally { env.LEADS.close(); }
 });
 
-test("initial quick inquiry creates its email event atomically, retry does not duplicate it", async () => {
+test("initial photo inquiry creates its email event atomically, retry does not duplicate it", async () => {
   const env = makeEnv(); delete env.EMAIL_WEBHOOK_URL;
   const key = crypto.randomUUID();
   const submit = async () => {
-    const form = new FormData(); form.set("meta", JSON.stringify({ entry_path: "/stuttgart/", data: { contact: "test@example.invalid", story: "Ein Kontrabass" } }));
+    const form = new FormData(); form.set("meta", JSON.stringify({ type: "double_bass", data: { email: "test@example.invalid", story: "Ein Kontrabass" }, consent: { accepted: true, version: "2026-08-24", at: new Date().toISOString() }, photoMeta: [{ kind: "front", label: "Kontrabass" }] }));
+    form.set("photo_0", new File([new Uint8Array([255,216,255,224,0,1,2,3])], "first.jpg", {type:"image/jpeg"}));
     const tasks = [];
-    const response = await worker.fetch(new Request("https://api.test/api/quick-inquiries", {
+    const response = await worker.fetch(new Request("https://api.test/api/leads", {
       method: "POST", headers: { Origin: origin, "Idempotency-Key": key }, body: form,
     }), env, { waitUntil(task) { tasks.push(task); } });
     await Promise.all(tasks); return response;
@@ -188,7 +189,7 @@ test("initial quick inquiry creates its email event atomically, retry does not d
   try {
     assert.equal((await submit()).status, 201);
     assert.equal((await submit()).status, 200);
-    assert.equal(outbox(env).length, 1); assert.equal(outbox(env)[0].priority, "B");
+    assert.equal(outbox(env).length, 1); assert.equal(outbox(env)[0].priority, "A");
   } finally { env.LEADS.close(); }
 });
 

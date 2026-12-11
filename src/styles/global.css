@@ -623,6 +623,22 @@ select {
   margin: 0 auto 100px;
   padding: 0 20px;
 }
+.wizard-intro.wizard-intro-compact { margin-top: 24px; margin-bottom: 12px; }
+.wizard-intro-compact > p { display: none; }
+.wizard-intro.wizard-intro-compact h1 { font-size: 18px; margin: 0; color: var(--muted); }
+.wizard-shell[data-step="photos"] .wizard-card { padding: clamp(20px, 3vw, 32px); min-height: 0; }
+.wizard-shell[data-step="photos"] .wizard-title { font-size: clamp(28px, 4vw, 38px); }
+.wizard-shell[data-step="photos"] .wizard-copy { margin-bottom: 18px; }
+.wizard-shell[data-step="photos"] .wizard-back { margin-bottom: 18px; }
+.photo-frame .photo-actions { margin-top: 0; }
+.photo-note { font-size: 14px; color: var(--muted); margin: 12px 0; }
+.photo-step .help-button { margin-top: 14px; }
+.photo-frame [data-quality]:empty, .photo-frame [data-preview]:empty { display: none; }
+.photo-frame .quality { text-align: left; }
+@media (max-width: 640px) {
+  .photo-actions > button { width: 100%; }
+  .wizard-intro.wizard-intro-compact { margin-top: 18px; }
+}
 .wizard-information {
   max-width: 920px;
   margin: -30px auto 120px;

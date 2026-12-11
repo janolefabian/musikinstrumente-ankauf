@@ -90,6 +90,22 @@
     unknown: "Unbekannt",
   };
   const funnelLabels = {
+    photo_step_viewed: "Ersten Foto-Schritt gesehen",
+    photo_picker_library: "Fotoauswahl geöffnet",
+    photo_picker_camera: "Kameraauswahl geöffnet",
+    photo_picker_cancelled: "Dateiauswahl abgebrochen (soweit Browser meldet)",
+    photo_file_selected: "Erste Bilddatei gewählt",
+    photo_decode_error: "Bild konnte nicht gelesen werden",
+    photo_file_invalid: "Ungeeigneter Dateityp",
+    photo_file_too_large: "Bild über 20 MB",
+    photo_check_timeout: "Zeitlimit der Fotoprüfung erreicht",
+    photo_check_started: "Erste Fotoprüfung gestartet",
+    photo_check_under_5s: "Erste Prüfung: unter 5 Sekunden",
+    photo_check_5_to_12s: "Erste Prüfung: 5–12 Sekunden",
+    photo_check_over_12s: "Erste Prüfung: ab 12 Sekunden",
+    intake_declined_selected: "Nicht angekaufte Kategorie gewählt",
+    intake_declined_photo: "Nach Foto: Instrumentenart nicht angekauft",
+    intake_correction: "Automatische Einordnung korrigiert",
     wizard_opened: "Funnel geöffnet",
     type_selected: "Instrument gewählt",
     contact_reached: "Kontaktformular erreicht",
@@ -395,6 +411,8 @@
     funnelPhotosEl.innerHTML = metrics(funnelPayload.events?.photos);
     funnelErrorsEl.innerHTML = metrics(funnelPayload.events?.diagnostics);
     funnelFrictionEl.innerHTML = metrics(funnelPayload.events?.friction);
+    const intakeEl = root.querySelector("[data-funnel-intake]");
+    if (intakeEl) intakeEl.innerHTML = metrics(funnelPayload.events?.intake);
     const startEvent = selectedType === "all" ? "wizard_opened" : "type_selected";
     const deviceData = selectedType === "all"
       ? funnelPayload.by_device || {}

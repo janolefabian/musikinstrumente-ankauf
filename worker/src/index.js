@@ -1,4 +1,5 @@
 import { PHOTO_PROMPT, LEAD_PROMPT } from "./prompt.js";
+import { INTAKE_PROPERTIES, INTAKE_PROMPT, intakeDecision } from "./intake-policy.js";
 import { emailEnqueueStatement, dispatchEmails, emailSettings, saveEmailSettings,
   readEmailJson, emailCallbackAuthorized, claimEmail, completeEmail } from "./email-notifications.js";
 
@@ -75,15 +76,33 @@ const FUNNEL_STEP_EVENTS = [
   "flow_completed",
 ];
 const FUNNEL_PHOTO_EVENTS = [
+  "photo_step_viewed",
+  "photo_picker_library",
+  "photo_picker_camera",
+  "photo_picker_cancelled",
+  "photo_file_selected",
   "first_photo_added",
   "additional_photos_started",
   "additional_photo_uploaded",
 ];
 const FUNNEL_DIAGNOSTIC_EVENTS = [
+  "photo_decode_error",
+  "photo_file_invalid",
+  "photo_file_too_large",
+  "photo_check_timeout",
   "lead_submit_error",
   "continuation_submit_error",
 ];
+const FUNNEL_INTAKE_EVENTS = [
+  "intake_declined_selected",
+  "intake_declined_photo",
+  "intake_correction",
+];
 const FUNNEL_FRICTION_EVENTS = [
+  "photo_check_started",
+  "photo_check_under_5s",
+  "photo_check_5_to_12s",
+  "photo_check_over_12s",
   "photo_skipped",
   "photo_warning_shown",
   "photo_warning_overridden",
@@ -97,6 +116,7 @@ const FUNNEL_EVENTS = new Set([
   ...FUNNEL_PHOTO_EVENTS,
   ...FUNNEL_DIAGNOSTIC_EVENTS,
   ...FUNNEL_FRICTION_EVENTS,
+  ...FUNNEL_INTAKE_EVENTS,
 ]);
 const FUNNEL_INSTRUMENT_TYPES = new Set([
   ...ALLOWED_INSTRUMENT_TYPES,
@@ -1076,7 +1096,7 @@ function normalizedAnalysis(value, meta, source = "openai") {
   };
 }
 
-async function openai(env, body) {
+async function openai(env, body, signal) {
   const r = await fetch("https://api.openai.com/v1/responses", {
     method: "POST",
     headers: {
@@ -1084,6 +1104,7 @@ async function openai(env, body) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
+    signal,
   });
   if (!r.ok)
     throw new Error(`OpenAI ${r.status}: ${(await r.text()).slice(0, 500)}`);
@@ -1102,7 +1123,7 @@ function invalidPhotoCheckResponse() {
   apiError(502, "photo_check_invalid_response");
 }
 
-function parsePhotoCheckResult(response, mode) {
+function parsePhotoCheckResult(response, mode, intakeOptions = {}) {
   const output = extractText(response);
   if (typeof output !== "string" || !output.trim())
     invalidPhotoCheckResponse();
@@ -1116,7 +1137,9 @@ function parsePhotoCheckResult(response, mode) {
   if (!result || typeof result !== "object" || Array.isArray(result))
     invalidPhotoCheckResponse();
   const allowedKeys = new Set(
-    mode === "identify"
+    mode === "intake"
+      ? ["issue_code", "message", ...Object.keys(INTAKE_PROPERTIES)]
+      : mode === "identify"
       ? ["issue_code", "message", "detected_type"]
       : ["issue_code", "message"],
   );
@@ -1132,6 +1155,8 @@ function parsePhotoCheckResult(response, mode) {
   if (!message || message.length > 500) invalidPhotoCheckResponse();
 
   let detectedType;
+  const intake = mode === "intake" ? intakeDecision(result, intakeOptions) : undefined;
+  if (mode === "intake" && !intake) invalidPhotoCheckResponse();
   if (mode === "identify") {
     detectedType = result.detected_type;
     if (
@@ -1146,6 +1171,7 @@ function parsePhotoCheckResult(response, mode) {
     issue_code: issueCode,
     message,
     ...(mode === "identify" && { detected_type: detectedType }),
+    ...(mode === "intake" && { detected_type: result.detected_type, intake_decision: intake }),
   };
 }
 
@@ -1166,7 +1192,8 @@ async function photoCheck(request, env) {
   const expected = boundedText(fd.get("expected") || "Foto", 120, "expected");
   const instruction = boundedText(fd.get("instruction"), 500, "instruction");
   const mode = boundedText(fd.get("mode") || "quality", 20, "mode");
-  if (!["quality", "identify"].includes(mode)) apiError(400, "mode_invalid");
+  if (!["quality", "identify", "intake"].includes(mode)) apiError(400, "mode_invalid");
+  const estate = fd.get("instrument_type") === "estate";
   if (!(image instanceof File))
     return json({ error: "image missing" }, 400, request, env);
   await validateImageFile(image, MAX_PHOTO_CHECK_BYTES, "invalid_image");
@@ -1177,6 +1204,10 @@ async function photoCheck(request, env) {
     message: { type: "string" },
   };
   const required = ["issue_code", "message"];
+  if (mode === "intake") {
+    Object.assign(properties, INTAKE_PROPERTIES);
+    required.push(...Object.keys(INTAKE_PROPERTIES));
+  }
   if (mode === "identify") {
     properties.detected_type = {
       type: "string",
@@ -1190,10 +1221,10 @@ async function photoCheck(request, env) {
     required,
     additionalProperties: false,
   };
-  const prompt =
+  const prompt = (
     mode === "identify"
       ? `${PHOTO_PROMPT}\nZusätzlich ordne den Gegenstand grob ein. Wenn unsicher, detected_type=uncertain. Aufgabe: ${redactContactDetails(expected)}. ${redactContactDetails(instruction)}`
-      : `${PHOTO_PROMPT}\nErwartetes Motiv: ${redactContactDetails(expected)}. Anweisung: ${redactContactDetails(instruction)}`;
+      : `${PHOTO_PROMPT}\nErwartetes Motiv: ${redactContactDetails(expected)}. Anweisung: ${redactContactDetails(instruction)}`) + (mode === "intake" ? INTAKE_PROMPT : "");
   let response;
   try {
     response = await openai(env, {
@@ -1215,12 +1246,13 @@ async function photoCheck(request, env) {
           schema,
         },
       },
-    });
+    }, AbortSignal.timeout(10_000));
   } catch (error) {
     console.error("Photo check unavailable", error);
+    if (error.name === "TimeoutError" || error.name === "AbortError") apiError(503, "photo_check_timeout");
     apiError(503, "photo_check_unavailable");
   }
-  return json(parsePhotoCheckResult(response, mode), 200, request, env);
+  return json(parsePhotoCheckResult(response, mode, { estate }), 200, request, env);
 }
 
 async function analyzeLead(env, meta, smallImages = []) {
@@ -1446,6 +1478,13 @@ async function createLead(request, env, ctx, { quick = false } = {}) {
     }
   }
 
+  // Keep retries for already accepted enquiries working, but do not create
+  // new photo-less enquiries (including the retired quick-contact form).
+  if (!existing) {
+    if (quick) apiError(410, "photo_required_use_wizard");
+    if (meta.type === "guitar") apiError(422, "instrument_not_purchased");
+    if (!files.length) apiError(400, "first_photo_required");
+  }
   const leadId = existing?.id || id();
   const fallback = fallbackAnalysis(meta, "pending");
   if (!existing) try {
@@ -2301,6 +2340,7 @@ async function reviewFunnel(request, env) {
         photos: FUNNEL_PHOTO_EVENTS,
         diagnostics: FUNNEL_DIAGNOSTIC_EVENTS,
         friction: FUNNEL_FRICTION_EVENTS,
+        intake: FUNNEL_INTAKE_EVENTS,
       },
       totals,
       by_type: byType,

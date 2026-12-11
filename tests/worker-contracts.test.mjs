@@ -28,9 +28,9 @@ function context() {
 function leadRequest({
   key = `test-${crypto.randomUUID()}`,
   origin = allowedOrigin,
-  type = "guitar",
+  type = "other",
   data = {},
-  files = [],
+  files = [new File([new Uint8Array([255, 216, 255, 224, 0, 1, 2, 3])], "first.jpg", { type: "image/jpeg" })],
   consent = {
     accepted: true,
     version: "2026-08-24",
@@ -513,7 +513,7 @@ test("the same continuation idempotency key stores an upload exactly once", asyn
       env.LEADS.database
         .prepare("SELECT COUNT(*) AS count FROM photos WHERE lead_id=?")
         .get(leadId).count,
-      1,
+      2,
     );
     assert.equal(
       env.LEADS.database
@@ -521,7 +521,7 @@ test("the same continuation idempotency key stores an upload exactly once", asyn
         .get(leadId).count,
       1,
     );
-    assert.equal(env.PHOTOS.objects.size, 1);
+    assert.equal(env.PHOTOS.objects.size, 2);
   } finally {
     env.LEADS.close();
   }

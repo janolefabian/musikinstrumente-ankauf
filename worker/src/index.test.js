@@ -69,7 +69,7 @@ function openAIPhotoResponse(result) {
 
 function initialRequest({
   key = "initial-operation-key-000001",
-  photos = [],
+  photos = [jpeg()],
   thumbnails = [],
   consent = {
     accepted: true,
@@ -80,7 +80,7 @@ function initialRequest({
 } = {}) {
   const form = new FormData();
   const meta = {
-    type: "guitar",
+    type: "other",
     classifiedType: "guitar",
     data: { email: "test@example.invalid" },
     photoMeta: photos.map((_, index) => ({
@@ -102,12 +102,18 @@ function initialRequest({
 }
 
 async function createLead(env, options = {}) {
+  // These lifecycle tests start from a historical lead with no photos, so the
+  // storage hooks under test are exercised by the continuation, not setup.
+  const key = options.key || crypto.randomUUID();
+  const hash = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))).toString("base64url");
+  env.LEADS.database.prepare("INSERT INTO leads (id,created_at,type,email,idempotency_key_hash) VALUES (?,?,?,?,?)")
+    .run(crypto.randomUUID(), new Date().toISOString(), "other", "test@example.invalid", hash);
   const response = await worker.fetch(
-    initialRequest(options),
+    initialRequest({ ...options, key, photos: [] }),
     env,
     context(),
   );
-  assert.equal(response.status, 201, await response.clone().text());
+  assert.equal(response.status, 200, await response.clone().text());
   return response.json();
 }
 

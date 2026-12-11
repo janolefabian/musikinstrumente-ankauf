@@ -31,7 +31,16 @@ async function invoke(request, e) {
   return response;
 }
 
-test("quick inquiry accepts email OR phone, persists no-photo lead and never calls AI initially", async () => {
+// Historical photo-less enquiries remain readable and can still be completed.
+async function historicalQuick(e, entry = "/stuttgart/", key = crypto.randomUUID()) {
+  const hash = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`quick\n${key}`))).toString("base64url");
+  e.LEADS.database.prepare("INSERT INTO leads (id,created_at,type,story,email,city,inquiry_kind,entry_path,idempotency_key_hash) VALUES (?,?,?,?,?,?,?,?,?)")
+    .run(crypto.randomUUID(), new Date().toISOString(), entry === "/stuttgart/" ? "unknown" : "double_bass", "Ein Kontrabass aus einem Nachlass", "test@example.invalid", "Stuttgart", "quick", entry, hash);
+  e.LEADS.database.prepare("INSERT INTO quick_inquiry_daily (event_date,entry_path,event_name,event_count) VALUES (?,?,?,1)").run(new Date().toISOString().slice(0,10), entry, "sent");
+  return (await invoke(quickRequest({ entry, key }), e)).json();
+}
+
+test("new photo-less quick enquiries are retired without saving or calling AI", async () => {
   for (const contact of ["test@example.invalid", "+49 (0) 30 12345678"]) {
     const e = env();
     e.OPENAI_API_KEY = "must-not-be-used";
@@ -39,21 +48,9 @@ test("quick inquiry accepts email OR phone, persists no-photo lead and never cal
     globalThis.fetch = async () => { assert.fail("Initial quick inquiry must not invoke an external service"); };
     try {
       const r = await invoke(quickRequest({ contact }), e);
-      assert.equal(r.status, 201, await r.clone().text());
-      const result = await r.json();
-      assert.ok(result.continuation_token);
-      const lead = e.LEADS.database.prepare("SELECT * FROM leads").get();
-      assert.equal(lead.inquiry_kind, "quick");
-      assert.equal(lead.entry_path, "/stuttgart/");
-      assert.equal(lead.city, "Stuttgart");
-      assert.equal(lead.type, "unknown");
-      assert.equal(lead.name, "");
-      assert.equal(lead.photo_count, 0);
-      assert.equal(lead.processing_status, "ready");
-      assert.equal(lead.lead_class, "B");
-      assert.equal(lead.consent_version, "contact-request-2026-09-05");
-      assert.equal(lead.email, contact.includes("@") ? contact : "");
-      assert.equal(lead.phone, contact.includes("@") ? "" : contact);
+      assert.equal(r.status, 410, await r.clone().text());
+      assert.equal((await r.json()).error, "photo_required_use_wizard");
+      assert.equal(e.LEADS.database.prepare("SELECT COUNT(*) n FROM leads").get().n, 0);
       assert.equal(e.PHOTOS.objects.size, 0);
     } finally { globalThis.fetch = original; e.LEADS.close(); }
   }
@@ -77,10 +74,10 @@ test("quick validation, spam trap and origin checks reject before saving", async
   }
 });
 
-test("quick submission retry creates one lead and one server-side sent counter", async () => {
+test("historical quick submission retries preserve the lead and sent counter", async () => {
   const e = env(); const key = crypto.randomUUID();
   try {
-    const a = await (await invoke(quickRequest({ key }), e)).json();
+    const a = await historicalQuick(e, "/stuttgart/", key);
     const r = await invoke(quickRequest({ key }), e); const b = await r.json();
     assert.equal(r.status, 200); assert.equal(a.id, b.id); assert.equal(b.idempotent, true);
     assert.equal(e.LEADS.database.prepare("SELECT COUNT(*) n FROM leads").get().n, 1);
@@ -89,11 +86,11 @@ test("quick submission retry creates one lead and one server-side sent counter",
   } finally { e.LEADS.close(); }
 });
 
-test("quick counters roll back atomically if lead insertion fails", async () => {
+test("retired quick requests never attempt a counter insert", async () => {
   const e = env();
   try {
     e.LEADS.database.exec("CREATE TRIGGER reject_quick BEFORE INSERT ON quick_inquiry_daily BEGIN SELECT RAISE(ABORT, 'test_rollback'); END;");
-    assert.equal((await invoke(quickRequest(), e)).status, 500);
+    assert.equal((await invoke(quickRequest(), e)).status, 410);
     assert.equal(e.LEADS.database.prepare("SELECT COUNT(*) n FROM leads").get().n, 0);
   } finally { e.LEADS.close(); }
 });
@@ -115,7 +112,7 @@ test("quick openings deduplicate across reloads per page and honor privacy/bot s
 test("optional photos are authenticated, retry-safe, preserve original message and stay on the same lead", async () => {
   const e = env();
   try {
-    const lead = await (await invoke(quickRequest({ entry: "/kontrabass-verkaufen/" }), e)).json();
+    const lead = await historicalQuick(e, "/kontrabass-verkaufen/");
     const key = crypto.randomUUID();
     const makeRequest = (token = lead.continuation_token) => {
       const body = new FormData(); body.set("meta", JSON.stringify({ photoMeta: [{ kind: "overview", label: "Foto" }] }));
@@ -140,7 +137,7 @@ test("optional photos are authenticated, retry-safe, preserve original message a
 test("quick analysis is protected, separate from photo funnel and included in total enquiries", async () => {
   const e = env();
   try {
-    await invoke(openRequest(), e); await invoke(quickRequest(), e);
+    await invoke(openRequest(), e); await historicalQuick(e);
     const path = "https://api.test/api/review/analytics?days=7";
     assert.equal((await invoke(new Request(path), e)).status, 401);
     const report = await (await invoke(new Request(path, { headers: { Authorization: "Bearer test-review" } }), e)).json();
